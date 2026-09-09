@@ -1992,6 +1992,10 @@ function renderAppSettings(){
     + '</div>'
 
     + '<div style="background:#fff;border:1px solid #E5E7EB;border-radius:10px;padding:16px;margin-bottom:14px;">'
+    + '<div style="font-size:13px;font-weight:700;color:#374151;margin-bottom:10px;">お知らせ</div>'
+    + '<div id="news-content" style="font-size:12px;color:#374151;line-height:1.8;max-height:7.5em;overflow-y:auto;white-space:pre-wrap;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:6px;padding:8px 10px;">読み込み中…</div>'
+    + '</div>'
+    + '<div style="background:#fff;border:1px solid #E5E7EB;border-radius:10px;padding:16px;margin-bottom:14px;">'
     + '<div style="font-size:13px;font-weight:700;color:#374151;margin-bottom:12px;">このツールについて</div>'
     + '<div style="display:flex;flex-direction:column;gap:10px;">'
     + '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">'
@@ -2126,13 +2130,31 @@ function loadFromSheet() {
   });
 }
 
+
+/* ===== お知らせ ===== */
+function loadNews() {
+  var el = document.getElementById('news-content');
+  if (!el) return;
+  fetch('news.txt')
+    .then(function(res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.text();
+    })
+    .then(function(text) {
+      el.textContent = text;
+    })
+    .catch(function() {
+      el.textContent = '（お知らせファイルが見つかりません）';
+    });
+}
+
 function switchTab(tab){
   document.querySelectorAll('.tab-pane').forEach(e=>e.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(e=>e.classList.remove('active'));
   document.getElementById('tab-'+tab).classList.add('active');
   document.querySelectorAll('.tab-btn')[{advisor:0,rules:1,matrix:2,season:3,appsettings:4}[tab]].classList.add('active');
   if(tab==='season') renderSeasonTab();
-  if(tab==='appsettings') renderAppSettings();
+  if(tab==='appsettings'){ renderAppSettings(); loadNews(); }
 }
 
 loadStudentsCSV().then(function(){
