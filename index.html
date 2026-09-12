@@ -43,6 +43,41 @@
     .field-row select { flex:1; font-size:12px; padding:3px 5px; border:1px solid #E5E7EB; border-radius:5px; background:#F9FAFB; color:#111827; font-family:inherit; cursor:pointer; }
     .chip-preview { margin-top:5px; min-height:20px; display:flex; flex-wrap:wrap; gap:3px; }
 
+    /* 検索モード切り替え */
+    .search-mode-wrap { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+    .search-mode-btn { padding:5px 12px; border:1px solid #D1D5DB; border-radius:6px; background:#fff; color:#374151; font-size:11px; font-weight:600; font-family:inherit; cursor:pointer; }
+    .search-mode-btn:hover { background:#F9FAFB; }
+    .search-mode-note { font-size:10px; color:#9CA3AF; }
+    .simple-search-body { display:grid; grid-template-columns:repeat(4,1fr); }
+    .simple-search-box { position:relative; min-height:116px; padding:10px; border-right:1px solid #E5E7EB; display:flex; align-items:center; justify-content:center; cursor:pointer; background:#fff; transition:background .12s; }
+    .simple-search-box:last-child { border-right:none; }
+    .simple-search-box:hover { background:#F9FAFB; }
+    .simple-search-empty { width:82px; height:82px; border:2px dashed #D1D5DB; border-radius:8px; display:flex; align-items:center; justify-content:center; color:#9CA3AF; font-size:11px; text-align:center; }
+    .simple-search-selected { display:flex; flex-direction:column; align-items:center; gap:4px; }
+    .simple-search-selected img { width:82px; height:82px; border-radius:10px; object-fit:cover; background:#F3F4F6; border:1px solid #E5E7EB; }
+    .simple-search-name { max-width:100px; font-size:10px; color:#374151; font-weight:600; text-align:center; line-height:1.2; word-break:break-all; }
+
+    .simple-search-clear { position:absolute; top:4px; right:5px; width:18px; height:18px; padding:0; border:0; border-radius:50%; background:#F3F4F6; color:#9CA3AF; font-size:13px; line-height:18px; text-align:center; cursor:pointer; z-index:2; }
+    .simple-search-clear:hover { background:#E5E7EB; color:#4B5563; }
+
+    /* 簡単検索：生徒選択サブウィンドウ */
+    .simple-student-modal { position:fixed; inset:0; z-index:10000; display:none; align-items:center; justify-content:center; background:rgba(17,24,39,.38); padding:18px; }
+    .simple-student-modal.open { display:flex; }
+    .simple-student-dialog { width:min(720px,96vw); max-height:84vh; background:#fff; border:1px solid #E5E7EB; border-radius:10px; box-shadow:0 12px 35px rgba(0,0,0,.18); overflow:hidden; display:flex; flex-direction:column; }
+    .simple-student-dialog-head { display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border-bottom:1px solid #E5E7EB; }
+    .simple-student-dialog-title { font-size:13px; font-weight:700; color:#374151; }
+    .simple-student-close { border:1px solid #E5E7EB; background:#F9FAFB; color:#6B7280; border-radius:5px; padding:3px 8px; font-family:inherit; cursor:pointer; }
+    .simple-student-dialog-search { padding:8px 12px; border-bottom:1px solid #F3F4F6; }
+    .simple-student-dialog-search input { width:100%; padding:6px 8px; border:1px solid #E5E7EB; border-radius:6px; font:inherit; font-size:12px; }
+    .simple-student-dialog-search input:focus { outline:none; border-color:#BAE6FD; }
+    .simple-student-list { padding:10px 12px 14px; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(76px,1fr)); gap:8px; }
+    .simple-student-item { border:1px solid #E5E7EB; border-radius:7px; background:#fff; padding:5px 3px; display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer; font-family:inherit; }
+    .simple-student-item:hover { background:#EFF6FF; border-color:#BFDBFE; }
+    .simple-student-item.selected { background:#EFF6FF; border-color:#60A5FA; box-shadow:inset 0 0 0 1px #60A5FA; }
+    .simple-student-item img { width:54px; height:54px; border-radius:7px; object-fit:cover; background:#F3F4F6; }
+    .simple-student-item-name { font-size:9px; color:#374151; text-align:center; line-height:1.15; word-break:break-all; max-width:70px; }
+    .simple-student-empty { grid-column:1/-1; padding:20px; text-align:center; color:#9CA3AF; font-size:12px; }
+
     /* 属性推奨パネル */
     .result-section-label { font-size:11px; font-weight:700; color:#374151; letter-spacing:.06em; text-transform:uppercase; margin-bottom:8px; }
     .attr-panel { background:#fff; border:1px solid #E5E7EB; border-radius:10px; margin-bottom:10px; overflow:hidden; }
@@ -261,7 +296,10 @@
     @media (max-width: 720px) {
       .page { padding: 10px; }
       .d-panel-body,
-      .d-panel-header { grid-template-columns: repeat(2, 1fr); }
+      .d-panel-header,
+      .simple-search-body { grid-template-columns: repeat(2, 1fr); }
+      .simple-search-box:nth-child(2) { border-right:none; }
+      .simple-search-box:nth-child(n+3) { border-top:1px solid #E5E7EB; }
       .attr-panel-body,
       .attr-panel-header { grid-template-columns: repeat(2, 1fr); }
       .rule-set-body { grid-template-columns: repeat(2, 1fr); }
@@ -334,15 +372,34 @@
   <!-- 編成アドバイス -->
   <div id="tab-advisor" class="tab-pane active">
 
+    <div class="search-mode-wrap">
+      <button id="search-mode-btn" class="search-mode-btn" type="button" onclick="toggleSearchMode()">詳細検索</button>
+      <span class="search-mode-note">防衛側Dの検索方法</span>
+    </div>
+
     <div class="d-panel">
       <div class="d-panel-header">
-        <div class="d-panel-head">D1　防衛側</div>
-        <div class="d-panel-head">D2　防衛側</div>
-        <div class="d-panel-head">D3　防衛側</div>
-        <div class="d-panel-head">D4　防衛側</div>
+        <div class="d-panel-head">D1</div>
+        <div class="d-panel-head">D2</div>
+        <div class="d-panel-head">D3</div>
+        <div class="d-panel-head">D4</div>
       </div>
       <div class="d-panel-body" id="d-panel-body"></div>
     </div>
+
+    <div id="simple-student-modal" class="simple-student-modal" onclick="onSimpleStudentModalBg(event)">
+      <div class="simple-student-dialog" role="dialog" aria-modal="true" aria-labelledby="simple-student-dialog-title">
+        <div class="simple-student-dialog-head">
+          <div id="simple-student-dialog-title" class="simple-student-dialog-title">D1の生徒を選択</div>
+          <button class="simple-student-close" type="button" onclick="closeSimpleStudentModal()">閉じる</button>
+        </div>
+        <div class="simple-student-dialog-search">
+          <input id="simple-student-search" type="text" placeholder="生徒名で絞り込み…" oninput="renderSimpleStudentList()" autocomplete="off">
+        </div>
+        <div id="simple-student-list" class="simple-student-list"></div>
+      </div>
+    </div>
+
     <div id="result-area"></div>
   </div>
 
@@ -887,6 +944,100 @@ function comboRowHtml(combos){
   }).join('')}</div>`;
 }
 
+/* ===== 検索モード ===== */
+let searchMode = 'detail'; // detail / simple
+let simpleStudentSlot = null;
+
+function toggleSearchMode(){
+  searchMode = searchMode === 'detail' ? 'simple' : 'detail';
+  const btn = document.getElementById('search-mode-btn');
+  if(btn) btn.textContent = searchMode === 'detail' ? '詳細検索' : '簡単検索';
+  closeSimpleStudentModal();
+  renderDPanel();
+  renderResults();
+}
+
+function openSimpleStudentModal(slotN){
+  if(searchMode !== 'simple') return;
+  simpleStudentSlot = slotN;
+  const title = document.getElementById('simple-student-dialog-title');
+  if(title) title.textContent = `D${slotN}の生徒を選択`;
+  const input = document.getElementById('simple-student-search');
+  if(input) input.value = '';
+  renderSimpleStudentList();
+  const modal = document.getElementById('simple-student-modal');
+  if(modal) modal.classList.add('open');
+  setTimeout(()=>{ if(input) input.focus(); },0);
+}
+
+function closeSimpleStudentModal(){
+  const modal = document.getElementById('simple-student-modal');
+  if(modal) modal.classList.remove('open');
+  simpleStudentSlot = null;
+}
+
+function onSimpleStudentModalBg(e){
+  if(e.target && e.target.id === 'simple-student-modal') closeSimpleStudentModal();
+}
+
+function selectSimpleStudent(name){
+  const slotN = simpleStudentSlot;
+  if(!slotN) return;
+
+  // マップに依存せず、現在読み込まれている生徒一覧から直接取得する
+  const st = STUDENTS.find(s => s.name === name);
+  if(!st) return;
+
+  adv[slotN].studentName = st.name;
+  adv[slotN].range = st.range;
+  adv[slotN].atk = st.atk;
+  adv[slotN].def = st.def;
+
+  closeSimpleStudentModal();
+  renderDPanel();
+  renderResults();
+}
+
+function clearSimpleStudent(slotN, e){
+  if(e) e.stopPropagation();
+  if(!adv[slotN]) return;
+  adv[slotN].studentName = '';
+  adv[slotN].range = '';
+  adv[slotN].atk = '';
+  adv[slotN].def = '';
+  renderDPanel();
+  renderResults();
+}
+
+function renderSimpleStudentList(){
+  const list = document.getElementById('simple-student-list');
+  if(!list) return;
+  const input = document.getElementById('simple-student-search');
+  const q = (input ? input.value : '').trim().toLowerCase();
+  const matches = STUDENTS.filter(st=>!q || st.name.toLowerCase().includes(q) || (st.yomi||'').toLowerCase().includes(q));
+  const selectedName = simpleStudentSlot ? (adv[simpleStudentSlot]?.studentName || '') : '';
+  if(!matches.length){
+    list.innerHTML = '<div class="simple-student-empty">該当する生徒がいません</div>';
+    return;
+  }
+  list.innerHTML = matches.map(st=>{
+    const name = escHtml(st.name);
+    const encodedName = encodeURIComponent(st.name);
+    return `<button type="button" class="simple-student-item${st.name===selectedName?' selected':''}" data-student-name="${name}">
+      <img src="students/${encodedName}.png" alt="" onerror="this.style.visibility='hidden'">
+      <span class="simple-student-item-name">${name}</span>
+    </button>`;
+  }).join('');
+
+  // inline onclick を使わず、イベント委譲で確実に選択処理を行う
+  list.querySelectorAll('.simple-student-item').forEach(item => {
+    item.addEventListener('click', function(){
+      const name = this.getAttribute('data-student-name');
+      selectSimpleStudent(name);
+    });
+  });
+}
+
 /* ===== 射程マッチング ===== */
 function computeRangeResult(){
   const entered=SLOTS.filter(n=>adv[n].range!=='');
@@ -898,10 +1049,34 @@ function computeRangeResult(){
 
 /* ===== 描画 ===== */
 function renderDPanel(){
-  document.getElementById('d-panel-body').innerHTML = SLOTS.map(n=>{
-    const s=adv[n];
+  const body = document.getElementById('d-panel-body');
+  if(!body) return;
+
+  if(searchMode === 'simple'){
+    body.className = 'simple-search-body';
+    body.innerHTML = SLOTS.map(n=>{
+      const st = adv[n];
+      if(st.studentName){
+        return `<div class="simple-search-box" onclick="openSimpleStudentModal(${n})" title="D${n}を変更">
+          <button type="button" class="simple-search-clear" aria-label="D${n}の選択をクリア" title="クリア" onclick="clearSimpleStudent(${n}, event)">×</button>
+          <div class="simple-search-selected">
+            <img src="students/${encodeURIComponent(st.studentName)}.png" alt="${escHtml(st.studentName)}" onerror="this.style.visibility='hidden'">
+            <div class="simple-search-name">${escHtml(st.studentName)}</div>
+          </div>
+        </div>`;
+      }
+      return `<div class="simple-search-box" onclick="openSimpleStudentModal(${n})">
+        <div class="simple-search-empty">D${n}<br>生徒を選択</div>
+      </div>`;
+    }).join('');
+    return;
+  }
+
+  body.className = 'd-panel-body';
+  body.innerHTML = SLOTS.map(n=>{
+    const st=adv[n];
     const mk=(field,opts,val)=>`<select onchange="onSel(${n},'${field}',this.value)"><option value="">-</option>${opts.map(o=>`<option value="${o}"${o===val?' selected':''}>${o}</option>`).join('')}</select>`;
-    const sName = s.studentName||'';
+    const sName = st.studentName||'';
     return `<div class="d-slot-col">
       <div style="display:flex;gap:4px;align-items:flex-start;margin-bottom:6px;">
         <div class="student-input-wrap" style="flex:4;margin-bottom:0;">
@@ -915,16 +1090,15 @@ function renderDPanel(){
         </div>
         <button onclick="clearSlot(${n})" style="flex:1;padding:4px 0;font-size:11px;font-family:inherit;border:1px solid #E5E7EB;border-radius:5px;background:#F9FAFB;color:#6B7280;cursor:pointer;white-space:nowrap;">クリア</button>
       </div>
-      <div class="field-row"><span class="field-lbl">射程</span>${mk('range',RANGES,s.range)}</div>
-      <div class="field-row"><span class="field-lbl">攻撃</span>${mk('atk',ATK_ALL,s.atk)}</div>
-      <div class="field-row"><span class="field-lbl">防御</span>${mk('def',DEF_ALL,s.def)}</div>
+      <div class="field-row"><span class="field-lbl">射程</span>${mk('range',RANGES,st.range)}</div>
+      <div class="field-row"><span class="field-lbl">攻撃</span>${mk('atk',ATK_ALL,st.atk)}</div>
+      <div class="field-row"><span class="field-lbl">防御</span>${mk('def',DEF_ALL,st.def)}</div>
       <div class="chip-preview">
-        ${s.range?rangeChip(s.range):''}${s.atk?chip(s.atk):''}${s.def?chip(s.def):''}
+        ${st.range?rangeChip(st.range):''}${st.atk?chip(st.atk):''}${st.def?chip(st.def):''}
       </div>
     </div>`;
   }).join('');
 }
-
 function renderResults(){
   const area=document.getElementById('result-area');
   const hasAttr=SLOTS.some(n=>adv[n].atk||adv[n].def);
