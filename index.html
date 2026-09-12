@@ -628,13 +628,6 @@ const RANGE_NUM = {
   '650':4, '650🛡':4, '750':5, '750🛡':5, '850':6, '850🛡':6,
   'ツルギ':0, 'アカネ':0, 'シュン属':0, 'ドヒナ属':0
 };
-// 射程数値 → W（攻撃重み）: 350→0.2, 850→0.8
-function rangeToW(rangeStr) {
-  const n = RANGE_NUM[rangeStr] ?? 3;
-  if (n === 0) return 0.5; // 特殊射程は中立
-  // n: 1(350)〜6(850) → 0.2〜0.8 線形補間
-  return 0.2 + (n - 1) / 5 * 0.6;
-}
 
 // ---- 遮蔽設定（スロットごとに射程グループ別でON/OFF） ----
 // shieldCfg[slotN][rangeGroup] = true(遮蔽必須) / false(遮蔽不問)
@@ -650,16 +643,6 @@ function setShieldRequired(slotN, rangeBase, val) {
   try { localStorage.setItem('pvp_shield', JSON.stringify(shieldCfg)); } catch(e){}
 }
 
-// ---- 重み付き幾何平均スコア計算 ----
-// dAtk: 対面Dの攻撃属性, dDef: 対面Dの防御属性
-// isTarget: このAスロットが直接攻撃対象として指定されているか
-function calcStudentScore(student, dAtk, dDef, isTarget) {
-  const W = isTarget ? 0.15 : rangeToW(student.range);
-  const atkScore = dDef ? (DMG[student.atk]?.[dDef] ?? 1.0) : 1.0;
-  const defRaw   = dAtk ? (DMG[dAtk]?.[student.def] ?? 1.0) : 1.0;
-  const defScore = 1 / defRaw;
-  return Math.pow(atkScore, W) * Math.pow(defScore, 1 - W);
-}
 
 // ---- 射程フィルタ＋一致度判定 ----
 // 戻り値: 'full'（完全一致）| 'partial'（数値一致・🛡違い・OFF時のみ）| false（除外）
@@ -786,8 +769,6 @@ function defTag(v){
   const c=v<=0.5?'def-05':v<=1?'def-1':'def-hi';
   return `<span class="mt ${c}">×${v}</span>`;
 }
-function dmgLabel(prefix){ return cfg.showDmg ? prefix : ''; }
-
 /* ターゲット選択肢生成：自分以外のスロット */
 function targetOptions(side, n, savedVal=''){
   const oppSide = side==='a' ? 'd' : 'a';
@@ -876,8 +857,8 @@ function comboRowHtml(combos){
   return `<div class="combo-inline-list">${combos.map((c,i)=>{
     const r=i+1;
     const scores=[
-      c.atkScore!==null&&cfg.showDmg?`<span class="sc">${dmgLabel('攻')}${atkTag(c.atkScore)}</span>`:'',
-      c.defRaw  !==null&&cfg.showDmg?`<span class="sc">${dmgLabel('被')}${defTag(c.defRaw)}</span>`:'',
+      c.atkScore!==null&&cfg.showDmg?`<span class="sc">${atkTag(c.atkScore)}</span>`:'',
+      c.defRaw  !==null&&cfg.showDmg?`<span class="sc">${defTag(c.defRaw)}</span>`:'',
     ].join('');
     return `<div class="combo-inline ${r===1?'rank-1':''}">
       <div class="rank-badge ${r===1?'rb-1':'rb-2'}">${r}</div>
@@ -1048,14 +1029,6 @@ function onSel(n,field,val){
   if(si) si.value = '';
 }
 
-function toggleExclude(){
-  excludeGreen=!excludeGreen;
-  document.getElementById('toggle-btn').classList.toggle('off',!excludeGreen);
-  document.getElementById('toggle-label').textContent=
-    excludeGreen?'分解 / 複合装甲 を考慮しない（ON）':'分解 / 複合装甲 を考慮する';
-  renderResults();
-}
-
 /* ===== 射程ルールメモ ===== */
 function cbGroupHtml(prefix,n){
   return RANGES.map(r=>{
@@ -1187,7 +1160,6 @@ function saveRule(){
 function copyRule(id) {
   var rule = rules.find(function(r){ return r.id === id; });
   if (!rule) return;
-  var SLOTS = [1,2,3,4];
   // 行2: ルール名\tA1射程\t...\tD4射程
   var row2 = [rule.name];
   SLOTS.forEach(function(n){ row2.push((rule.a[n]||[]).join(',')); });
@@ -2045,91 +2017,100 @@ function parseTargetCell(raw) {
   return ['a1','a2','a3','a4','d1','d2','d3','d4'].indexOf(v) >= 0 ? v : '';
 }
 
-function parseCSVText(text) {
-  var rows = [], lines = text.split(/\r?\n/);
-  for (var li = 0; li < lines.length; li++) {
-    var line = lines[li], cols = [], cur = '', inQ = false;
-    for (var i = 0; i < line.length; i++) {
-      var c = line[i];
-      if (c === '"') {
-        if (inQ && line[i+1] === '"') { cur += '"'; i++; }
-        else inQ = !inQ;
-      } else if (c === ',' && !inQ) {
-        cols.push(cur); cur = '';
-      } else { cur += c; }
-    }
-    cols.push(cur);
-    rows.push(cols);
-  }
-  return rows;
-}
-
-function parseOneRuleSet(row2, row3) {
-  var name = cleanCell(row2[1]);
-  if (!name) return null;
-  var aRanges = [2,3,4,5].map(function(i){ return parseRangesFromCell(cleanCell(row2[i])); });
-  var dRanges = [6,7,8,9].map(function(i){ return parseRangesFromCell(cleanCell(row2[i])); });
-  var aTargets= [2,3,4,5].map(function(i){ return parseTargetCell(cleanCell(row3[i])); });
-  var dTargets= [6,7,8,9].map(function(i){ return parseTargetCell(cleanCell(row3[i])); });
-  if (!aRanges.every(function(r){ return r.length>0; })) return null;
-  if (!dRanges.every(function(r){ return r.length>0; })) return null;
-  var a={}, d={}, targetA={}, targetD={};
-  [1,2,3,4].forEach(function(sn,i){
-    a[sn]=aRanges[i]; d[sn]=dRanges[i];
-    targetA[sn]=aTargets[i]; targetD[sn]=dTargets[i];
-  });
-  return { id: Date.now()+Math.random(), name:name, a:a, d:d, targetA:targetA, targetD:targetD, fromSheet:true };
-}
-
 function loadFromSheet() {
   var statusEl = document.getElementById('sheet-status');
   var btn      = document.getElementById('sheet-load-btn');
   var listEl   = document.getElementById('sheet-imported-list');
-  statusEl.className='sheet-status loading';
-  statusEl.textContent='読み込み中…';
-  if(btn) btn.disabled=true;
-  if(listEl) listEl.innerHTML='';
+
+  if (statusEl) {
+    statusEl.className = 'sheet-status loading';
+    statusEl.textContent = '読み込み中…';
+  }
+  if (btn) btn.disabled = true;
+  if (listEl) listEl.innerHTML = '';
 
   // みん辞書 GAS WebApp URL（固定）
-  var gasUrl = 'https://script.google.com/macros/s/AKfycbymTcn8ofJPA6UTv_SNWycJ1oZVcGwTBaIpvFtZ3gbTe2B7ooLfV4kdGMzCKqGd6mXZLA/exec';
+  var gasUrl = 'https://script.google.com/macros/s/AKfycbyl7PnYZGsHhlpO6gI5mOUHUjdMFn7S7myDEnJsFW7DYtoujLIPQC3zbwjqN6W9OveaMA/exec';
 
-  // GAS WebApp URLをそのままfetch
-  fetch(gasUrl).then(function(res){
-    if(!res.ok) throw new Error('HTTP '+res.status);
-    return res.text();
-  }).then(function(text){
-    var rows = parseCSVText(text);
-    var newRules = [];
-    var setIdx = 0;
-    while(true){
-      var r2i = setIdx*3+1, r3i = setIdx*3+2;
-      if(r2i>=rows.length || r3i>=rows.length) break;
-      var rule = parseOneRuleSet(rows[r2i], rows[r3i]);
-      if(rule) newRules.push(rule);
-      setIdx++;
-    }
-    if(newRules.length===0){
-      statusEl.className='sheet-status err';
-      statusEl.textContent='有効なルールが見つかりませんでした（全スロットに射程が必要です）。';
-    } else {
-      rules = rules.filter(function(r){ return !r.fromSheet; }).concat(newRules);
-      try{ localStorage.setItem('pvp_rules',JSON.stringify(rules)); }catch(e){}
+  fetch(gasUrl)
+    .then(function(res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    })
+    .then(function(data) {
+      if (!data || data.success !== true || !Array.isArray(data.rules)) {
+        throw new Error('GASから正常なルールデータを取得できませんでした');
+      }
+
+      var sheetRules = data.rules;
+
+      console.log('GAS取得件数:', data.count);
+      console.log('GASスキップ件数:', data.skipped);
+      console.log('実際のルール配列:', sheetRules);
+
+      var newRules = sheetRules.map(function(rule) {
+        return {
+          id: Date.now() + Math.random(),
+          name: rule.name,
+          a: rule.a,
+          d: rule.d,
+          targetA: rule.targetA || {},
+          targetD: rule.targetD || {},
+          fromSheet: true
+        };
+      });
+
+      if (newRules.length === 0) {
+        if (statusEl) {
+          statusEl.className = 'sheet-status err';
+          statusEl.textContent =
+            '有効なルールが見つかりませんでした。' +
+            (data.skipped ? '（' + data.skipped + ' 件は条件不備のため除外）' : '');
+        }
+        return;
+      }
+
+      // 以前に読み込んだスプレッドシート由来のルールだけを入れ替える。
+      // 手動登録したローカルルールは残す。
+      rules = rules
+        .filter(function(r) { return !r.fromSheet; })
+        .concat(newRules);
+
+      try {
+        localStorage.setItem('pvp_rules', JSON.stringify(rules));
+      } catch (e) {
+        console.warn('localStorage保存エラー:', e);
+      }
+
       renderSavedRules();
       renderResults();
-      statusEl.className='sheet-status ok';
-      statusEl.textContent='\u2713 '+newRules.length+' 件のルールを読み込みました。';
-      if(listEl) listEl.innerHTML=newRules.map(function(r){
-        return '<span class="sheet-chip">'+escHtml(r.name)+'</span>';
-      }).join('');
-    }
-  }).catch(function(e){
-    statusEl.className='sheet-status err';
-    statusEl.textContent='読み込みエラー: '+e.message+'。GAS WebアプリのURLとアクセス権（全員）を確認してください。';
-  }).finally(function(){
-    if(btn) btn.disabled=false;
-  });
-}
 
+      if (statusEl) {
+        statusEl.className = 'sheet-status ok';
+        statusEl.textContent =
+          '✓ ' + newRules.length + ' 件のルールを読み込みました。' +
+          (data.skipped ? '（' + data.skipped + ' 件は除外）' : '');
+      }
+
+      if (listEl) {
+        listEl.innerHTML = newRules.map(function(r) {
+          return '<span class="sheet-chip">' + escHtml(r.name) + '</span>';
+        }).join('');
+      }
+    })
+    .catch(function(e) {
+      console.error('Googleスプレッドシート読み込みエラー:', e);
+      if (statusEl) {
+        statusEl.className = 'sheet-status err';
+        statusEl.textContent =
+          '読み込みエラー: ' + e.message +
+          '。GAS WebアプリのURLとアクセス権（全員）を確認してください。';
+      }
+    })
+    .finally(function() {
+      if (btn) btn.disabled = false;
+    });
+}
 
 /* ===== お知らせ ===== */
 function loadNews() {
