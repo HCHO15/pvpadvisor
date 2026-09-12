@@ -628,6 +628,13 @@ const RANGE_NUM = {
   '650':4, '650🛡':4, '750':5, '750🛡':5, '850':6, '850🛡':6,
   'ツルギ':0, 'アカネ':0, 'シュン属':0, 'ドヒナ属':0
 };
+// 射程数値 → W（攻撃重み）: 350→0.2, 850→0.8
+function rangeToW(rangeStr) {
+  const n = RANGE_NUM[rangeStr] ?? 3;
+  if (n === 0) return 0.5; // 特殊射程は中立
+  // n: 1(350)〜6(850) → 0.2〜0.8 線形補間
+  return 0.2 + (n - 1) / 5 * 0.6;
+}
 
 // ---- 遮蔽設定（スロットごとに射程グループ別でON/OFF） ----
 // shieldCfg[slotN][rangeGroup] = true(遮蔽必須) / false(遮蔽不問)
@@ -643,6 +650,16 @@ function setShieldRequired(slotN, rangeBase, val) {
   try { localStorage.setItem('pvp_shield', JSON.stringify(shieldCfg)); } catch(e){}
 }
 
+// ---- 重み付き幾何平均スコア計算 ----
+// dAtk: 対面Dの攻撃属性, dDef: 対面Dの防御属性
+// isTarget: このAスロットが直接攻撃対象として指定されているか
+function calcStudentScore(student, dAtk, dDef, isTarget) {
+  const W = isTarget ? 0.15 : rangeToW(student.range);
+  const atkScore = dDef ? (DMG[student.atk]?.[dDef] ?? 1.0) : 1.0;
+  const defRaw   = dAtk ? (DMG[dAtk]?.[student.def] ?? 1.0) : 1.0;
+  const defScore = 1 / defRaw;
+  return Math.pow(atkScore, W) * Math.pow(defScore, 1 - W);
+}
 
 // ---- 射程フィルタ＋一致度判定 ----
 // 戻り値: 'full'（完全一致）| 'partial'（数値一致・🛡違い・OFF時のみ）| false（除外）
@@ -769,6 +786,8 @@ function defTag(v){
   const c=v<=0.5?'def-05':v<=1?'def-1':'def-hi';
   return `<span class="mt ${c}">×${v}</span>`;
 }
+function dmgLabel(prefix){ return cfg.showDmg ? prefix : ''; }
+
 /* ターゲット選択肢生成：自分以外のスロット */
 function targetOptions(side, n, savedVal=''){
   const oppSide = side==='a' ? 'd' : 'a';
@@ -857,8 +876,8 @@ function comboRowHtml(combos){
   return `<div class="combo-inline-list">${combos.map((c,i)=>{
     const r=i+1;
     const scores=[
-      c.atkScore!==null&&cfg.showDmg?`<span class="sc">${atkTag(c.atkScore)}</span>`:'',
-      c.defRaw  !==null&&cfg.showDmg?`<span class="sc">${defTag(c.defRaw)}</span>`:'',
+      c.atkScore!==null&&cfg.showDmg?`<span class="sc">${dmgLabel('攻')}${atkTag(c.atkScore)}</span>`:'',
+      c.defRaw  !==null&&cfg.showDmg?`<span class="sc">${dmgLabel('被')}${defTag(c.defRaw)}</span>`:'',
     ].join('');
     return `<div class="combo-inline ${r===1?'rank-1':''}">
       <div class="rank-badge ${r===1?'rb-1':'rb-2'}">${r}</div>
@@ -872,7 +891,9 @@ function comboRowHtml(combos){
 function computeRangeResult(){
   const entered=SLOTS.filter(n=>adv[n].range!=='');
   if(!entered.length) return null;
-  return rules.filter(r=>entered.every(n=>r.d[n]&&r.d[n].includes(adv[n].range)));
+  return rules
+    .filter(r=>entered.every(n=>r.d[n]&&r.d[n].includes(adv[n].range)))
+    .sort((a,b)=>(b.special ? 1 : 0) - (a.special ? 1 : 0));
 }
 
 /* ===== 描画 ===== */
@@ -992,7 +1013,7 @@ function renderResults(){
         const detailId=`rd-${rule.id}`;
         return `<div class="rule-set">
           <div class="rule-set-header" onclick="toggleRuleDetail('${detailId}')" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;">
-            <span>${escHtml(rule.name)}</span><span style="font-size:11px;color:#BAE6FD;">▼ 詳細</span>
+            <span>${rule.special ? '<span style="display:inline-block;margin-right:5px;padding:1px 5px;border-radius:3px;background:#FEF3C7;color:#B45309;font-size:10px;font-weight:700;">特選</span>' : ''}${escHtml(rule.name)}</span><span style="font-size:11px;color:#BAE6FD;">▼ 詳細</span>
           </div>
           <div id="${detailId}" style="display:none;padding:8px 12px;background:#E0F2FE;border-bottom:1px solid #BAE6FD;font-size:11px;">
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -1027,6 +1048,14 @@ function onSel(n,field,val){
   // 名前欄も即時クリア
   const si = document.getElementById('si-'+n);
   if(si) si.value = '';
+}
+
+function toggleExclude(){
+  excludeGreen=!excludeGreen;
+  document.getElementById('toggle-btn').classList.toggle('off',!excludeGreen);
+  document.getElementById('toggle-label').textContent=
+    excludeGreen?'分解 / 複合装甲 を考慮しない（ON）':'分解 / 複合装甲 を考慮する';
+  renderResults();
 }
 
 /* ===== 射程ルールメモ ===== */
@@ -1160,6 +1189,7 @@ function saveRule(){
 function copyRule(id) {
   var rule = rules.find(function(r){ return r.id === id; });
   if (!rule) return;
+  var SLOTS = [1,2,3,4];
   // 行2: ルール名\tA1射程\t...\tD4射程
   var row2 = [rule.name];
   SLOTS.forEach(function(n){ row2.push((rule.a[n]||[]).join(',')); });
@@ -1229,7 +1259,7 @@ function renderSavedRules(){
   c.innerHTML=rules.map(rule=>`
     <div class="rule-card" id="card-${rule.id}">
       <div class="rule-card-header" onclick="toggleRuleBody(${rule.id})">
-        <span class="rule-card-name">${escHtml(rule.name)}${rule.fromSheet ? ' <span style="font-size:10px;font-weight:600;background:#FEF9C3;color:#92400E;border:1px solid #FDE68A;border-radius:3px;padding:1px 5px;vertical-align:middle;">みん辞書より</span>' : ''}</span>
+        <span class="rule-card-name">${rule.special ? '<span style="font-size:10px;font-weight:700;background:#FEF3C7;color:#B45309;border:1px solid #FCD34D;border-radius:3px;padding:1px 5px;vertical-align:middle;margin-right:4px;">特選</span>' : ''}${escHtml(rule.name)}${rule.fromSheet ? ' <span style="font-size:10px;font-weight:600;background:#FEF9C3;color:#92400E;border:1px solid #FDE68A;border-radius:3px;padding:1px 5px;vertical-align:middle;">みん辞書より</span>' : ''}</span>
         <div class="rule-card-right">
           <button class="btn-copy"   onclick="event.stopPropagation();copyRule(${rule.id})">コピー</button>
           <span id="copy-msg-${rule.id}" style="font-size:10px;color:#059669;display:none;"></span>
@@ -2056,6 +2086,7 @@ function loadFromSheet() {
           d: rule.d,
           targetA: rule.targetA || {},
           targetD: rule.targetD || {},
+          special: rule.special === true,
           fromSheet: true
         };
       });
